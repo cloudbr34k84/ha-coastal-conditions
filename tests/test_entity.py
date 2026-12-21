@@ -5,20 +5,21 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from custom_components.ha_coastal_conditions.const import DOMAIN
 from custom_components.ha_coastal_conditions.entity import build_device_info
 from tests.conftest import LAT, LON, NAME, UNIQUE_ID
+from tests.ha_compat import device_info_value
 
 
 def test_device_info(entry):
     info = build_device_info(entry)
-    assert info["identifiers"] == {(DOMAIN, UNIQUE_ID)}
-    assert info["name"] == NAME
-    assert info["manufacturer"] == "Open-Meteo"
-    assert info["model"] == "Coastal Conditions"
-    assert info["configuration_url"] == "https://open-meteo.com/en/docs/marine-weather-api"
+    assert device_info_value(info, "identifiers") == {(DOMAIN, UNIQUE_ID)}
+    assert device_info_value(info, "name") == NAME
+    assert device_info_value(info, "manufacturer") == "Open-Meteo"
+    assert device_info_value(info, "model") == "Coastal Conditions"
+    assert device_info_value(info, "configuration_url") == "https://open-meteo.com/en/docs/marine-weather-api"
 
 
 def test_device_name_fallback(entry_factory):
     entry = entry_factory(data={"latitude": LAT, "longitude": LON}, title="Fallback")
-    assert build_device_info(entry)["name"] == "Fallback"
+    assert device_info_value(build_device_info(entry), "name") == "Fallback"
 
 
 async def test_device_groups_all_entities(hass, loaded_entry):

@@ -13,6 +13,7 @@ from custom_components.ha_coastal_conditions.sensor import (
     CoastalConditionsSensor, SENSOR_DESCRIPTIONS, SurfRatingSensor, degrees_to_compass,
 )
 from tests.conftest import LAT, LON, NAME, READINGS, UNIQUE_ID
+from tests.ha_compat import device_info_value
 
 COMPASS_READINGS = {
     "wave_direction_name": "E",
@@ -74,7 +75,7 @@ async def test_every_sensor(hass, entry, http, marine_payload, key):
     sensor = CoastalConditionsSensor(coordinator, entry, DESCRIPTIONS[key])
     assert sensor.unique_id == f"{UNIQUE_ID}_{key}"
     assert sensor.native_value == {**READINGS, **COMPASS_READINGS}[key]
-    assert sensor.device_info["identifiers"] == {(DOMAIN, UNIQUE_ID)}
+    assert device_info_value(sensor.device_info, "identifiers") == {(DOMAIN, UNIQUE_ID)}
     attrs = sensor.extra_state_attributes
     if key in COMPASS_READINGS:
         assert attrs is None

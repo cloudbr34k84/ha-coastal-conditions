@@ -11,3 +11,10 @@ else:
     )
 
 __all__ = ["MockConfigEntry", "async_fire_time_changed"]
+
+
+def device_info_value(info, key):
+    """Read legacy TypedDict (2026.10) or dataclass (2026.12) device info."""
+    if isinstance(info, dict):
+        return info[key]
+    return getattr(info, key)
