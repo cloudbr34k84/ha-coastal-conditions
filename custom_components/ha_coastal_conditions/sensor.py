@@ -372,11 +372,10 @@ class CoastalConditionsSensor(
                 {"date": day["date"], key: day.get(daily_key)}
                 for day in daily_forecast
             ]
-        if hourly_key is not None:
-            attributes["hourly_forecast"] = [
-                {"datetime": hour["datetime"], key: hour.get(hourly_key)}
-                for hour in hourly_forecast
-            ]
+        attributes["hourly_forecast"] = [
+            {"datetime": hour["datetime"], key: hour.get(hourly_key)}
+            for hour in hourly_forecast
+        ]
         return attributes
 
 
