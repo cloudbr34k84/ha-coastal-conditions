@@ -207,3 +207,45 @@ def test_preview_format(value, unit, expected):
 ])
 def test_sensor_labels(key, label):
     assert CoastalConditionsConfigFlow()._sensor_label(key) == label
+
+
+async def test_live_reconfigure(hass, http, entry_factory):
+    """Reconfigure a loaded location and verify actual platform effects."""
+    from homeassistant.const import STATE_UNAVAILABLE
+    from homeassistant.helpers import entity_registry as er
+
+    entry = entry_factory(
+        data={**USER_INPUT, CONF_ENABLED_SENSORS: ["wave_height", "wave_period"]},
+        options={"min_period": 10.0},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    height_id = registry.async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_wave_height")
+    period_id = registry.async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_wave_period")
+    assert height_id is not None and period_id is not None
+    assert hass.states.get(height_id).state != STATE_UNAVAILABLE
+    assert hass.states.get(period_id).state != STATE_UNAVAILABLE
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_RECONFIGURE,
+                         "entry_id": entry.entry_id},
+    )
+    result = await submit(hass, result, {
+        CONF_ENABLED_SENSORS: ["wave_height", "sea_surface_temperature"],
+    })
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.unique_id == UNIQUE_ID
+    assert entry.options["min_period"] == 10.0
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_wave_height") == height_id
+    assert hass.states.get(height_id).state != STATE_UNAVAILABLE
+    # HA can retain the historical registry entry for a removed entity, but
+    # the deselected entity must not be a live marine measurement.
+    old_state = hass.states.get(period_id)
+    assert old_state is None or old_state.state == STATE_UNAVAILABLE
+    new_id = registry.async_get_entity_id("sensor", DOMAIN, f"{UNIQUE_ID}_sea_surface_temperature")
+    assert new_id is not None
+    assert hass.states.get(new_id).state != STATE_UNAVAILABLE
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

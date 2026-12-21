@@ -28,5 +28,5 @@ instance is needed. The CI gate requires all production Python files, exact
 
 These issues are not silently accepted as intended behaviour by assertions;
 regression tests for the corrected behaviour should accompany approved fixes.
-The suite does not claim that 100% measured branch coverage proves all possible
+The generation of forecast attributes has one structurally unreachable branch\n(`sensor.py`, 375→380): if a daily key exists without an hourly key, the latter\nis filled from the required string sensor key; if neither key exists, the code\nreturns earlier. Therefore a valid sensor reaching line 375 always has an hourly\nkey. The strict gate deliberately remains red for this branch until approved\nproduction cleanup; no coverage exclusions, invalid fake descriptors or test\npatches are used to hide it.\n\nThe suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.

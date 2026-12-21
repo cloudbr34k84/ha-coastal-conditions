@@ -59,12 +59,16 @@ async def test_two_locations(hass, entry_factory, http):
                                  "latitude": -27.0, "longitude": 153.5,
                                  CONF_ENABLED_SENSORS: ["wave_period"]},
                            unique_id="-27.0000_153.5000", title="Second Coast")
+    # The first setup can cause HA to load all pending entries for the
+    # integration automatically; don't attempt to set up a loaded entry again.
     for entry in (first, second):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+        if entry.state is ConfigEntryState.NOT_LOADED:
+            assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
     assert http[0].get.call_count == 2
     assert first.runtime_data is not second.runtime_data
-    assert [call.kwargs["params"]["latitude"] for call in http[0].get.call_args_list] == [LAT, -27.0]
+    assert sorted(call.kwargs["params"]["latitude"] for call in http[0].get.call_args_list) == sorted([LAT, -27.0])
     registry = er.async_get(hass)
     assert len(er.async_entries_for_config_entry(registry, first.entry_id)) == 7
     assert len(er.async_entries_for_config_entry(registry, second.entry_id)) == 7
