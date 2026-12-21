@@ -1,0 +1,66 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Home Assistant ${{ matrix.ha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha: "2026.10.0"
+            requirements: requirements_test_minimum.txt
+            artifact: minimum
+          - ha: "2026.12.3"
+            requirements: requirements_test_latest.txt
+            artifact: latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ${{ matrix.requirements }}
+      - name: Install exact Home Assistant test environment
+        run: |
+          python -m pip install -r ${{ matrix.requirements }}
+          python -m pip check
+          mkdir -p test-results
+          python -m pip freeze > test-results/dependencies.txt
+          python -c "from importlib.metadata import version; assert version('homeassistant') == '${{ matrix.ha }}'"
+      - name: Lint test code
+        run: python -m ruff check tests scripts
+      - name: Run full offline suite with line and branch coverage
+        id: pytest
+        run: python -m coverage run -m pytest tests/ -v --tb=short --junitxml=test-results/pytest.xml
+      - name: Enforce full coverage of every integration module
+        if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
+        run: |
+          python -m coverage report --show-missing
+          python -m coverage json -o test-results/coverage.json
+          python scripts/check_coverage.py test-results/coverage.json test-results/pytest.xml
+      - name: Upload test and dependency evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coastal-tests-${{ matrix.artifact }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14

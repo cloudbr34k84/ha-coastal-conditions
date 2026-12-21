@@ -1,0 +1,5 @@
+# Official matching test package; no legacy fixture package or Bluetooth extra.
+homeassistant==2026.12.3
+pytest-homeassistant==2026.12.3
+coverage==7.18.0
+ruff==0.17.6
