@@ -24,18 +24,16 @@ instance is needed. The CI gate requires all production Python files, exact
 - Empty/all-null current data can pass configuration validation.
 - Non-object or malformed JSON is not comprehensively handled.
 - Coordinator exception text is not redacted by diagnostics.
-- The production code has not been reformatted or typed as part of this test-only
-  change. Strict production lint/type gates require a separate baseline review.
+- The production code has not been reformatted or typed as part of this change. Strict production lint/type gates require a separate baseline review.
 
 These issues are not silently accepted as intended behaviour by assertions;
 regression tests for the corrected behaviour should accompany approved fixes.
-The generation of forecast attributes has one structurally unreachable branch
-(`sensor.py`, 375→380): if a daily key exists without an hourly key, the latter
-is filled from the required string sensor key; if neither key exists, the code
-returns earlier. Therefore a valid sensor reaching line 375 always has an hourly
-key. The strict gate deliberately remains red for this branch until approved
-production cleanup; no coverage exclusions, invalid fake descriptors or test
-patches are used to hide it.
+The previously unreachable hourly forecast guard in `sensor.py` was removed
+with owner approval: if a daily key exists without an hourly key, the latter is
+filled from the required string sensor key; if neither key exists, the code
+returns earlier. The hourly forecast assignment is therefore unconditional
+at that point. No coverage exclusions, invalid fake descriptors or test patches
+are used to hide the branch.
 
 The suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.
