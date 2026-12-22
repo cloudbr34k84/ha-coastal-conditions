@@ -13,6 +13,7 @@ from homeassistant.components.number import (
 )
 from homeassistant.const import UnitOfLength, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -22,12 +23,13 @@ from .const import (
     CONF_MAX_WAVE_HEIGHT,
     CONF_MIN_PERIOD,
     CONF_MIN_WAVE_HEIGHT,
+    DOMAIN,
 )
 from .entity import build_device_info
-from .surf_score import DEFAULT_SURF_OPTIONS
+from .surf_score import DEFAULT_SURF_OPTIONS, invalid_surf_thresholds
 
-# Ranges mirror the bounds the options flow used to validate against, so a
-# value set here is always one score_conditions() can work with.
+# Home Assistant enforces the individual UI bounds; the setter additionally
+# validates the related thresholds before updating the entry.
 THRESHOLD_DESCRIPTIONS: tuple[NumberEntityDescription, ...] = (
     NumberEntityDescription(
         key=CONF_MIN_WAVE_HEIGHT,
@@ -44,7 +46,7 @@ THRESHOLD_DESCRIPTIONS: tuple[NumberEntityDescription, ...] = (
         translation_key="max_wave_height",
         entity_category=EntityCategory.CONFIG,
         mode=NumberMode.BOX,
-        native_min_value=0,
+        native_min_value=0.1,
         native_max_value=15,
         native_step=0.1,
         native_unit_of_measurement=UnitOfLength.METERS,
@@ -108,10 +110,16 @@ class SurfThresholdNumber(NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Store the new threshold and refresh the entities that use it."""
-        self.hass.config_entries.async_update_entry(
-            self._entry,
-            options={**self._entry.options, self.entity_description.key: value},
-        )
+        key = self.entity_description.key
+        options = {**self._entry.options, key: value}
+        # Check the edited threshold, allowing separate invalid legacy values
+        # to be repaired one at a time without forcing a config migration.
+        if key in invalid_surf_thresholds({**DEFAULT_SURF_OPTIONS, **options}):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_surf_threshold",
+            )
+        self.hass.config_entries.async_update_entry(self._entry, options=options)
         # The rating sensor and good-surf binary sensor read the thresholds
         # live, so a listener nudge is enough to re-render them; reloading the
         # entry would recreate every entity, including this one.

@@ -29,6 +29,9 @@
     }
   },
   "exceptions": {
+    "invalid_surf_threshold": {
+      "message": "Enter a valid surf threshold. Maximum wave height and minimum swell period must be positive. Minimum wave height and chop ratio cannot be negative, and minimum wave height cannot exceed maximum wave height."
+    },
     "migration_newer_version": {
       "message": "This config entry was created by a newer version of the integration and cannot be downgraded. Update the integration or restore a backup."
     }
