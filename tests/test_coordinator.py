@@ -2,10 +2,13 @@
 
 from copy import deepcopy
 from datetime import timedelta
+from json import JSONDecodeError
 
 import aiohttp
 import pytest
 
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -16,6 +19,7 @@ from custom_components.ha_coastal_conditions.const import (
 from custom_components.ha_coastal_conditions.coordinator import CoastalConditionsCoordinator
 from tests.conftest import LAT, LON, READINGS
 from tests.ha_compat import async_fire_time_changed
+from tests.test_sensor import entity_id
 
 
 async def test_request_and_forecast(hass, entry, http, marine_payload):
@@ -54,6 +58,13 @@ async def test_request_and_forecast(hass, entry, http, marine_payload):
     ("error_body", "No marine cells"), ("error_no_reason", "unknown error"),
     ("missing_current", "did not contain"), ("null_current", "did not contain"),
     ("list_current", "did not contain"),
+    ("json_decode", "malformed JSON"), ("unicode_decode", "malformed JSON"),
+    ("top_level_list", "not a JSON object"), ("top_level_null", "not a JSON object"),
+    ("top_level_string", "not a JSON object"),
+    ("empty_current", "usable current marine data"),
+    ("all_null", "usable current marine data"),
+    ("invalid_current", "usable current marine data"),
+    ("metadata_only", "usable current marine data"),
 ])
 async def test_update_failure(hass, entry, http, kind, message):
     session, response = http
@@ -65,6 +76,10 @@ async def test_update_failure(hass, entry, http, kind, message):
         response.raise_for_status.side_effect = aiohttp.ClientError("503")
     elif kind == "json_content_type":
         response.json.side_effect = aiohttp.ClientError("bad content type")
+    elif kind == "json_decode":
+        response.json.side_effect = JSONDecodeError("Invalid JSON", "<html>", 0)
+    elif kind == "unicode_decode":
+        response.json.side_effect = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid")
     else:
         response.json.side_effect = None
         response.json.return_value = {
@@ -73,6 +88,13 @@ async def test_update_failure(hass, entry, http, kind, message):
             "missing_current": {},
             "null_current": {"current": None},
             "list_current": {"current": []},
+            "top_level_list": [],
+            "top_level_null": None,
+            "top_level_string": "invalid",
+            "empty_current": {"current": {}},
+            "all_null": {"current": {"wave_height": None, "time": "2026-12-21T00:00"}},
+            "invalid_current": {"current": {"wave_height": "1.4", "wave_direction": True}},
+            "metadata_only": {"current": {"interval": 900, "other": 1}},
         }[kind]
     coordinator = CoastalConditionsCoordinator(hass, entry)
     with pytest.raises(UpdateFailed, match=message):
@@ -139,3 +161,94 @@ async def test_scheduled_refresh(hass, loaded_entry, http):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=31))
     await hass.async_block_till_done()
     assert http[0].get.call_count == 2
+
+async def test_clean_partial_current_and_forecast(hass, entry, http):
+    payload = {
+        "current": {
+            "time": "2026-12-21T00:00", "wave_height": -1,
+            "wave_direction": "bad", "wave_period": 0,
+            "sea_level_height_msl": -0.2, "sea_surface_temperature": -1.5,
+            "invert_barometer_height": -0.1, "wind_wave_height": True,
+        },
+        "daily": {
+            "time": ["2026-12-21"],
+            "wave_height_max": [-1], "wave_direction_dominant": [361],
+            "wave_period_max": [12],
+        },
+        "hourly": {
+            "time": ["2026-12-21T00:00"],
+            "wave_height": [0.0], "wave_direction": ["90"],
+            "sea_level_height_msl": [-0.3],
+        },
+    }
+    before = deepcopy(payload)
+    response = http[1]
+    response.json.side_effect = None
+    response.json.return_value = payload
+    actual = await CoastalConditionsCoordinator(hass, entry)._async_update_data()
+    assert actual == {
+        "time": "2026-12-21T00:00", "wave_height": None,
+        "wave_direction": None, "wave_period": 0,
+        "sea_level_height_msl": -0.2, "sea_surface_temperature": -1.5,
+        "invert_barometer_height": -0.1, "wind_wave_height": None,
+        "timezone": None,
+        "daily_forecast": [{
+            "date": "2026-12-21", "wave_height_max": None,
+            "wave_direction_dominant": None, "wave_period_max": 12,
+        }],
+        "hourly_forecast": [{
+            "datetime": "2026-12-21T00:00", "wave_height": 0.0,
+            "wave_direction": None, "sea_level_height_msl": -0.3,
+        }],
+    }
+    assert payload == before
+
+
+@pytest.mark.parametrize("kind", ["empty_current", "json_decode", "top_level_list"])
+async def test_invalid_first_refresh_retries(hass, entry, http, kind):
+    response = http[1]
+    if kind == "json_decode":
+        response.json.side_effect = JSONDecodeError("Invalid JSON", "<html>", 0)
+    else:
+        response.json.side_effect = None
+        response.json.return_value = {"current": {}} if kind == "empty_current" else []
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_invalid_refresh_and_partial_then_full_recovery(hass, loaded_entry, http, marine_payload):
+    entry = loaded_entry
+    coordinator = entry.runtime_data
+    height = entity_id(hass, "sensor", "wave_height")
+    direction = entity_id(hass, "sensor", "wave_direction_name")
+    level = entity_id(hass, "sensor", "sea_level_height_msl")
+    response = http[1]
+    initial = deepcopy(coordinator.data)
+    response.json.side_effect = None
+    response.json.return_value = {"current": {"wave_height": None, "wave_direction": "bad"}}
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not coordinator.last_update_success
+    assert coordinator.data == initial
+    assert hass.states.get(height).state == STATE_UNAVAILABLE
+    assert hass.states.get(direction).state == STATE_UNAVAILABLE
+
+    response.json.return_value = {
+        "current": {"wave_height": 0.0, "wave_direction": "bad", "sea_level_height_msl": -0.2},
+    }
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert coordinator.last_update_success
+    assert float(hass.states.get(height).state) == 0.0
+    assert hass.states.get(direction).state == STATE_UNKNOWN
+    assert float(hass.states.get(level).state) == pytest.approx(-0.2)
+
+    response.json.return_value = deepcopy(marine_payload)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert coordinator.last_update_success
+    assert float(hass.states.get(height).state) == pytest.approx(1.4)
+    assert hass.states.get(direction).state == "E"
+    assert entry.runtime_data is coordinator
+    assert http[0].get.call_count == 4

@@ -244,18 +244,22 @@ and re-entering its coordinates.
 ## Troubleshooting
 
 **"Failed to connect to Open-Meteo" during setup**
-Home Assistant could not reach `marine-api.open-meteo.com`. Check the host's
-internet connectivity and any outbound firewall rules, then retry.
+Home Assistant could not reach `marine-api.open-meteo.com` or received an invalid
+response. Check the host's internet connectivity and any outbound firewall rules,
+then retry.
 
 **"Open-Meteo has no marine data for this location"**
-The coordinates are inland or otherwise outside Open-Meteo's marine grid. Pick
-a coastal/ocean point — nudge the coordinates toward open water.
+Open-Meteo returned no usable current marine measurements. The location may be
+outside the marine grid, or data may be temporarily missing. Pick a coastal/ocean
+point or retry later.
 
-**Sensors show `unknown` after working previously**
-A poll failed (transient network issue or an Open-Meteo outage). The
-coordinator logs an `UpdateFailed` warning under the
+**Sensors show `unknown` or `unavailable` after working previously**
+A missing or invalid individual reading becomes `unknown`; valid measurements
+from the same response remain available. A failed poll (including a response
+with no usable current measurements) makes coordinator-backed entities
+`unavailable`. The coordinator logs an `UpdateFailed` under the
 `ha_coastal_conditions` logger and retries on the next 30-minute cycle;
-sensors recover automatically once the API responds.
+sensors recover automatically once the API supplies usable readings.
 
 **Diagnosing a specific location**
 Download diagnostics from the device page (**Settings → Devices & Services →
