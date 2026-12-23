@@ -9,6 +9,8 @@ from __future__ import annotations
 from math import isfinite
 from typing import TypedDict
 
+from .api_validation import normalise_reading
+
 
 class SurfOptions(TypedDict):
     """User-tunable thresholds that parameterize the surf-quality heuristic."""
@@ -69,7 +71,7 @@ def score_conditions(
     """
     wave_height = data.get("wave_height")
     period = data.get("swell_wave_period") or data.get("wave_period")
-    wind_wave_height = data.get("wind_wave_height") or 0.0
+    wind_wave_height = normalise_reading("wind_wave_height", data.get("wind_wave_height"))
     swell_wave_height = data.get("swell_wave_height")
 
     # A legacy invalid configuration must not crash either derived entity or
@@ -77,6 +79,10 @@ def score_conditions(
     if invalid_surf_thresholds(options):
         return RATING_POOR, 0.0, False
     if wave_height is None or period is None or wave_height < 0:
+        return RATING_POOR, 0.0, False
+    # Unknown chop is not measured calm water. Keep real zero valid, but
+    # do not award a good-surf result or forecast window without this input.
+    if wind_wave_height is None:
         return RATING_POOR, 0.0, False
 
     lo = options["min_wave_height"]

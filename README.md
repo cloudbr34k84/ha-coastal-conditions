@@ -261,6 +261,12 @@ with no usable current measurements) makes coordinator-backed entities
 `ha_coastal_conditions` logger and retries on the next 30-minute cycle;
 sensors recover automatically once the API supplies usable readings.
 
+If wind-wave height is missing or invalid, the derived surf rating is
+conservatively `poor` with score zero and Good Surf is off. That forecast hour
+cannot qualify as a good surf window. A measured wind-wave height of zero
+remains valid; other usable measurements stay available, and derived values
+recover when usable wind-wave readings return.
+
 **Diagnosing a specific location**
 Download diagnostics from the device page (**Settings → Devices & Services →
 HA Coastal Conditions → (location) → ⋮ → Download diagnostics**). The

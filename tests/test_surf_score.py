@@ -28,7 +28,7 @@ BASE = {"wave_height": 1.4, "swell_wave_height": 1.0,
     ({"wave_period": 18.0}, "epic", 100.0, True),
     ({"wave_height": 0.0, "swell_wave_height": 0.0, "wave_period": 4.0}, "poor", 0.0, False),
     ({"swell_wave_height": None, "wind_wave_height": 0.0}, "epic", 100.0, True),
-    ({"wind_wave_height": None}, "epic", 100.0, True),
+    ({"wind_wave_height": None}, "poor", 0.0, False),
 ])
 def test_score(changes, rating, score, meets):
     actual_rating, actual_score, actual_meets = score_conditions(
