@@ -6,6 +6,7 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import TypedDict
 
 
@@ -32,6 +33,30 @@ RATING_EPIC = "epic"
 SURF_RATINGS = [RATING_POOR, RATING_FAIR, RATING_GOOD, RATING_EPIC]
 
 
+def invalid_surf_thresholds(options: SurfOptions) -> set[str]:
+    """Return invalid threshold keys without mutating persisted options.
+
+    Keep zero minimum height and legacy zero chop tolerance valid. The
+    maximum height and minimum period must be positive for scoring.
+    """
+    invalid: set[str] = set()
+    for key in DEFAULT_SURF_OPTIONS:
+        value = options[key]
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            invalid.add(key)
+
+    for key in ("max_wave_height", "min_period"):
+        if key not in invalid and options[key] == 0:
+            invalid.add(key)
+
+    height_keys = {"min_wave_height", "max_wave_height"}
+    if not invalid.intersection(height_keys) and (
+        options["min_wave_height"] > options["max_wave_height"]
+    ):
+        invalid.update(height_keys)
+    return invalid
+
+
 def score_conditions(
     data: dict, options: SurfOptions
 ) -> tuple[str, float, bool]:
@@ -47,7 +72,11 @@ def score_conditions(
     wind_wave_height = data.get("wind_wave_height") or 0.0
     swell_wave_height = data.get("swell_wave_height")
 
-    if wave_height is None or period is None:
+    # A legacy invalid configuration must not crash either derived entity or
+    # emit a good-surf notification. Leave the options intact for correction.
+    if invalid_surf_thresholds(options):
+        return RATING_POOR, 0.0, False
+    if wave_height is None or period is None or wave_height < 0:
         return RATING_POOR, 0.0, False
 
     lo = options["min_wave_height"]

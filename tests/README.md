@@ -20,7 +20,6 @@ instance is needed. The CI gate requires all production Python files, exact
 ## Known issues deliberately deferred pending production-code approval
 
 - README describes Queensland buoy sensors absent from the audited source.
-- The allowed maximum-wave-height value of zero can divide by zero in scoring.
 - Empty/all-null current data can pass configuration validation.
 - Non-object or malformed JSON is not comprehensively handled.
 - Coordinator exception text is not redacted by diagnostics.
@@ -34,6 +33,12 @@ filled from the required string sensor key; if neither key exists, the code
 returns earlier. The hourly forecast assignment is therefore unconditional
 at that point. No coverage exclusions, invalid fake descriptors or test patches
 are used to hide the branch.
+
+Phase 2A fixes invalid surf thresholds. The maximum wave-height control now
+starts at 0.1 m; equal positive minimum/maximum heights, zero minimum height
+and legacy zero chop tolerance remain valid. Invalid stored thresholds are
+left intact and cause the derived rating to be poor, score zero, and Good Surf
+off until the affected settings are corrected. Rejected edits do not persist.
 
 The suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.
