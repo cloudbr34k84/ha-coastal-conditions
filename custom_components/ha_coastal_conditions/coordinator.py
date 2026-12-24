@@ -7,6 +7,7 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import logging
+from json import JSONDecodeError
 
 import aiohttp
 
@@ -18,6 +19,11 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
+from .api_validation import (
+    MarineResponseError,
+    normalise_reading,
+    validate_current_response,
+)
 from .const import (
     API_TIMEOUT,
     API_URL,
@@ -85,18 +91,13 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
             raise UpdateFailed(f"Timed out communicating with Open-Meteo: {err}") from err
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Error communicating with Open-Meteo: {err}") from err
+        except (JSONDecodeError, UnicodeDecodeError) as err:
+            raise UpdateFailed("Open-Meteo returned malformed JSON") from err
 
-        # Open-Meteo can return HTTP 200 with a JSON error body (e.g. for
-        # coordinates outside marine coverage), so raise_for_status() alone
-        # will not catch it.
-        if data.get("error"):
-            raise UpdateFailed(
-                f"Open-Meteo reported an error: {data.get('reason', 'unknown error')}"
-            )
-
-        current = data.get("current")
-        if not isinstance(current, dict):
-            raise UpdateFailed("Open-Meteo response did not contain 'current' data")
+        try:
+            current = validate_current_response(data)
+        except MarineResponseError as err:
+            raise UpdateFailed(str(err)) from err
 
         # Surface the resolved timezone alongside the readings so entities can
         # expose it without a second lookup.
@@ -129,7 +130,7 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
             {
                 time_key: timestamp,
                 **{
-                    variable: block[variable][index]
+                    variable: normalise_reading(variable, block[variable][index])
                     for variable in variables
                     if isinstance(block.get(variable), list)
                     and index < len(block[variable])

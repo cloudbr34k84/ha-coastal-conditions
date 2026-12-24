@@ -7,6 +7,7 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import logging
+from json import JSONDecodeError
 from typing import Any
 
 import aiohttp
@@ -21,6 +22,7 @@ from homeassistant.const import CONF_NAME
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .api_validation import MarineResponseError, validate_current_response
 from .const import (
     API_TIMEOUT,
     API_URL,
@@ -230,13 +232,11 @@ class CoastalConditionsConfigFlow(ConfigFlow, domain=DOMAIN):
         except aiohttp.ClientError as err:
             _LOGGER.debug("Cannot connect to Open-Meteo: %s", err)
             return None, "cannot_connect"
+        except (JSONDecodeError, UnicodeDecodeError):
+            _LOGGER.debug("Open-Meteo returned malformed JSON")
+            return None, "cannot_connect"
 
-        # Open-Meteo returns wave data only for marine (coastal/ocean) points.
-        # Inland coordinates yield an error object or a null current block.
-        if data.get("error"):
-            return None, "no_marine_data"
-        current = data.get("current")
-        if not isinstance(current, dict):
-            return None, "no_marine_data"
-
-        return current, None
+        try:
+            return validate_current_response(data), None
+        except MarineResponseError as err:
+            return None, err.error_key

@@ -1,5 +1,6 @@
 """Exercise the actual HA configuration and reconfiguration flows."""
 
+from json import JSONDecodeError
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
@@ -114,21 +115,40 @@ def fail_response(http, kind):
         session.get.return_value.__aenter__.side_effect = TimeoutError("timeout")
     elif kind == "client":
         response.raise_for_status.side_effect = aiohttp.ClientError("server error")
-    elif kind == "error_body":
+    elif kind == "json_decode":
+        response.json.side_effect = JSONDecodeError("Invalid JSON", "<html>", 0)
+    elif kind == "unicode_decode":
+        response.json.side_effect = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid")
+    elif kind == "json_content_type":
+        response.json.side_effect = aiohttp.ClientError("bad content type")
+    else:
         response.json.side_effect = None
-        response.json.return_value = {"error": True, "reason": "No marine cells"}
-    elif kind == "missing_current":
-        response.json.side_effect = None
-        response.json.return_value = {"timezone": "Australia/Brisbane"}
-    elif kind == "null_current":
-        response.json.side_effect = None
-        response.json.return_value = {"current": None}
+        response.json.return_value = {
+            "error_body": {"error": True, "reason": "No marine cells"},
+            "missing_current": {"timezone": "Australia/Brisbane"},
+            "null_current": {"current": None},
+            "list_current": {"current": []},
+            "empty_current": {"current": {}},
+            "all_null": {"current": {"time": "2026-12-21T00:00", "wave_height": None}},
+            "invalid_current": {"current": {"wave_height": "1.4", "wave_direction": True}},
+            "metadata_only": {"current": {"interval": 900, "other": 1}},
+            "top_level_list": [],
+            "top_level_null": None,
+            "top_level_string": "invalid",
+        }[kind]
 
 
 ERRORS = [
     ("rate_limit", "cannot_connect"), ("timeout", "cannot_connect"),
     ("client", "cannot_connect"), ("error_body", "no_marine_data"),
     ("missing_current", "no_marine_data"), ("null_current", "no_marine_data"),
+    ("list_current", "no_marine_data"), ("empty_current", "no_marine_data"),
+    ("all_null", "no_marine_data"), ("invalid_current", "no_marine_data"),
+    ("metadata_only", "no_marine_data"),
+    ("json_decode", "cannot_connect"), ("unicode_decode", "cannot_connect"),
+    ("json_content_type", "cannot_connect"),
+    ("top_level_list", "cannot_connect"), ("top_level_null", "cannot_connect"),
+    ("top_level_string", "cannot_connect"),
 ]
 
 
@@ -248,4 +268,23 @@ async def test_live_reconfigure(hass, http, entry_factory):
     assert new_id is not None
     assert hass.states.get(new_id).state != STATE_UNAVAILABLE
     assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+async def test_partial_readings_allow_setup_with_invalid_compass_source(hass, http, setup_mock):
+    response = http[1]
+    response.json.side_effect = None
+    response.json.return_value = {
+        "current": {
+            "wave_height": 0.0,
+            "sea_level_height_msl": -0.2,
+            "wave_direction": "bad",
+            "wind_wave_height": float("nan"),
+        },
+    }
+    result = await start(hass)
+    result = await submit(hass, result, USER_INPUT)
+    assert result["step_id"] == "confirm"
+    result = await submit(hass, result, {CONF_ENABLED_SENSORS: ALL_KEYS})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == UNIQUE_ID
     await hass.async_block_till_done()
