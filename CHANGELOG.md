@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.0 - 2026-12-24
+
+### Added
+
+- Native Home Assistant map picker in the new-location setup dialog. Name a location, select a coastal point on the map or adjust its coordinates, then validate marine coverage and choose sensors.
+- Keep the selected position and name after provider or coverage errors. Validate coordinate bounds on both supported HA versions before requesting marine data.
+
+### Compatibility and validation
+
+- Existing entries keep their flat latitude/longitude data, four-decimal coordinate identity, entity IDs, sensor selections, surf thresholds and reconfiguration behaviour. No schema migration or new dependency.
+- Requires Home Assistant 2026.10.0 or newer. Tests on HA 2026.10.0 and 2026.12.3 enforce exact 100% line and branch coverage across every integration module, with HACS/Hassfest validation gating release publication.
+- Update through HACS / Marketplace and restart Home Assistant. Roll back by downloading v3.0.2 and restarting; existing entry data remains compatible.
+
 ## 3.0.2 - 2026-12-24
 
 ### Fixed

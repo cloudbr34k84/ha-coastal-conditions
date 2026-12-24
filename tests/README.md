@@ -79,3 +79,10 @@ URLs; diagnostics must omit them without mutating runtime data.
 
 The suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.
+
+The v3.1 map-picker tests check native selector serialization and defaults,
+coordinate bounds on both HA versions, malformed input, retained positions after
+network/coverage errors, repositioning and retry, rounded duplicate detection,
+flat stored coordinates, real entity creation and unchanged existing-entry
+reconfiguration, selections, IDs and thresholds. Production UI checks open and
+cancel the setup flow without creating test locations.
