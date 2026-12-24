@@ -108,8 +108,10 @@ def test_empty_series(block):
 
 @pytest.mark.parametrize("time_key", ["date", "datetime"])
 def test_ragged_series(time_key):
+    times = (["2026-12-31", "2027-01-01", "2027-01-02"] if time_key == "date" else
+             ["2026-12-31T23:00", "2027-01-01T00:00", "2027-01-01T01:00"])
     block = {
-        "time": ["2026-12-31T23:00", "2027-01-01T00:00", "2027-01-01T01:00"],
+        "time": times,
         "wave_height": [0.0, None],
         "wave_period": [12, 13, 14, 15],
         "invalid_array": "invalid",
@@ -117,9 +119,9 @@ def test_ragged_series(time_key):
     assert CoastalConditionsCoordinator._parse_series(
         block, ["wave_height", "wave_period", "invalid_array", "missing"], time_key
     ) == [
-        {time_key: "2026-12-31T23:00", "wave_height": 0.0, "wave_period": 12},
-        {time_key: "2027-01-01T00:00", "wave_height": None, "wave_period": 13},
-        {time_key: "2027-01-01T01:00", "wave_period": 14},
+        {time_key: times[0], "wave_height": 0.0, "wave_period": 12},
+        {time_key: times[1], "wave_height": None, "wave_period": 13},
+        {time_key: times[2], "wave_period": 14},
     ]
 
 
@@ -129,7 +131,7 @@ async def test_partial_payload(hass, entry, http):
     response.json.return_value = {"current": {"wave_height": None, "wave_period": 0}}
     coordinator = CoastalConditionsCoordinator(hass, entry)
     assert await coordinator._async_update_data() == {
-        "wave_height": None, "wave_period": 0, "timezone": None,
+        "wave_height": None, "wave_period": 0, "timezone": None, "utc_offset_seconds": None,
         "daily_forecast": [], "hourly_forecast": [],
     }
 
@@ -164,6 +166,7 @@ async def test_scheduled_refresh(hass, loaded_entry, http):
 
 async def test_clean_partial_current_and_forecast(hass, entry, http):
     payload = {
+        "utc_offset_seconds": 0,
         "current": {
             "time": "2026-12-21T00:00", "wave_height": -1,
             "wave_direction": "bad", "wave_period": 0,
@@ -191,7 +194,7 @@ async def test_clean_partial_current_and_forecast(hass, entry, http):
         "wave_direction": None, "wave_period": 0,
         "sea_level_height_msl": -0.2, "sea_surface_temperature": -1.5,
         "invert_barometer_height": -0.1, "wind_wave_height": None,
-        "timezone": None,
+        "timezone": None, "utc_offset_seconds": 0,
         "daily_forecast": [{
             "date": "2026-12-21", "wave_height_max": None,
             "wave_direction_dominant": None, "wave_period_max": 12,

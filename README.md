@@ -158,7 +158,7 @@ between two buoys uses the closer one. Data © State of Queensland, CC BY 4.0.
 
 Every sensor with a daily equivalent exposes a `forecast` attribute:
 
-- **`forecast`** — 7 daily entries, each
+- **`forecast`** — up to 7 valid daily entries, each
   `{"date": "YYYY-MM-DD", "<sensor_key>": <daily max/dominant value>}`.
   Example: tomorrow's max wave height —
   `{{ state_attr('sensor.<name>_wave_height', 'forecast')[1]['wave_height'] }}`
@@ -166,13 +166,36 @@ Every sensor with a daily equivalent exposes a `forecast` attribute:
 Every direct Open-Meteo sensor, excluding derived compass-name sensors, exposes
 an `hourly_forecast` attribute:
 
-- **`hourly_forecast`** — next 24 hourly entries, each
+- **`hourly_forecast`** — up to 24 valid hourly entries, each
   `{"datetime": "YYYY-MM-DDTHH:MM", "<sensor_key>": <hourly value>}`.
   Example: wave height in 3 hours —
   `{{ state_attr('sensor.<name>_wave_height', 'hourly_forecast')[3]['wave_height'] }}`
 
 The hourly window is capped at 24 entries to keep state attributes small; the
 limit is the `FORECAST_HOURS` constant in `const.py`.
+
+Forecast dates and times are validated before publication. Invalid rows are
+omitted; rows are sorted chronologically and the first row for each duplicate
+instant is retained. Measurements remain paired with their original timestamps,
+including when individual measurement arrays are shorter than the time array.
+
+Hourly ISO times use Open-Meteo's response-wide `utc_offset_seconds`, including
+across daylight-saving changes, as specified by the
+[provider documentation](https://open-meteo.com/en/docs/marine-weather-api).
+Explicit `Z` or numeric offsets are also accepted. A missing or invalid response
+offset prevents interpreting naive hourly times, so those rows are omitted.
+Provider timestamp strings are preserved in attributes. The rating sensor's
+`next_good_window` includes only qualifying instants at or after the current UTC
+time, and is recomputed when the entities update. A partially elapsed hour is
+not an upcoming hour. Invalid forecasts do not make valid current readings
+unavailable; corrected forecast rows recover on a later update.
+
+Flat waves or a zero period used by the surf scorer produce a conservative `poor`
+rating, score zero and Good Surf off, while the raw zero reading is retained.
+Only a missing or invalid swell period falls back to the combined wave period;
+measured zero is kept distinct. Valid zero wind-wave height remains calm water.
+Invalid scoring inputs and missing or overflowing thresholds fail conservatively,
+and extreme finite inputs cannot produce an infinite or out-of-range score.
 
 The **Surf rating** and **Good surf** entities don't follow this convention —
 they expose `score` (and `next_good_window` on the rating sensor) instead, as

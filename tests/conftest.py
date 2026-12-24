@@ -44,6 +44,12 @@ READINGS = {
 
 
 @pytest.fixture(autouse=True)
+def fixed_forecast_clock(freezer):
+    """Keep synthetic forecasts upcoming independently of the test run date."""
+    freezer.move_to("2026-12-20T14:00:00+00:00")
+
+
+@pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Allow custom integrations in both supported harnesses."""
     yield

@@ -423,5 +423,8 @@ class SurfRatingSensor(CoordinatorEntity[CoastalConditionsCoordinator], SensorEn
         hourly_forecast = self.coordinator.data.get("hourly_forecast", [])
         return {
             "score": score,
-            "next_good_window": best_upcoming_window(hourly_forecast, self._options),
+            "next_good_window": best_upcoming_window(
+                hourly_forecast, self._options,
+                utc_offset_seconds=self.coordinator.data.get("utc_offset_seconds"),
+            ),
         }
