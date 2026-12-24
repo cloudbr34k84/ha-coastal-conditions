@@ -18,9 +18,10 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
 )
-from homeassistant.const import CONF_NAME
+from homeassistant.const import CONF_LOCATION, CONF_NAME
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import LocationSelector, LocationSelectorConfig
 
 from .api_validation import MarineResponseError, validate_current_response
 from .const import (
@@ -66,28 +67,33 @@ class CoastalConditionsConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the initial step: name and coordinates."""
+        """Handle the initial step: name and a native map-selected position."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            latitude = user_input[CONF_LATITUDE]
-            longitude = user_input[CONF_LONGITUDE]
-
-            # One entry per coordinate pair. Round to 4 decimal places
-            # (~11m) so float-precision differences in re-entered
-            # coordinates don't create duplicate entries for the same spot.
-            await self.async_set_unique_id(f"{latitude:.4f}_{longitude:.4f}")
-            self._abort_if_unique_id_configured()
-
-            current_data, error = await self._async_fetch_current(latitude, longitude)
-            if error:
-                errors["base"] = error
+            try:
+                location = user_input[CONF_LOCATION]
+                # The minimum supported HA's location selector coerces floats
+                # but does not check bounds. Validate here on both HA versions
+                # before generating an identity or contacting the provider.
+                latitude = cv.latitude(location[CONF_LATITUDE])
+                longitude = cv.longitude(location[CONF_LONGITUDE])
+            except (KeyError, TypeError, vol.Invalid):
+                errors[CONF_LOCATION] = "invalid_location"
             else:
-                self._name = user_input[CONF_NAME]
-                self._latitude = latitude
-                self._longitude = longitude
-                self._current_data = current_data or {}
-                return await self.async_step_confirm()
+                # Keep the existing identity precision and flat stored fields.
+                await self.async_set_unique_id(f"{latitude:.4f}_{longitude:.4f}")
+                self._abort_if_unique_id_configured()
+
+                current_data, error = await self._async_fetch_current(latitude, longitude)
+                if error:
+                    errors["base"] = error
+                else:
+                    self._name = user_input[CONF_NAME]
+                    self._latitude = latitude
+                    self._longitude = longitude
+                    self._current_data = current_data or {}
+                    return await self.async_step_confirm()
 
         return self.async_show_form(
             step_id="user",
@@ -178,24 +184,20 @@ class CoastalConditionsConfigFlow(ConfigFlow, domain=DOMAIN):
         return key.replace("_", " ").capitalize()
 
     def _build_user_schema(self, user_input: dict[str, Any] | None) -> vol.Schema:
-        """Build the user form schema, defaulting to the HA instance location."""
+        """Show HA's map picker; retain the selected position on retries."""
         suggested_name = (user_input or {}).get(CONF_NAME, "Coastal Conditions")
-        suggested_lat = (user_input or {}).get(
-            CONF_LATITUDE, self.hass.config.latitude
-        )
-        suggested_lon = (user_input or {}).get(
-            CONF_LONGITUDE, self.hass.config.longitude
+        suggested_location = (user_input or {}).get(
+            CONF_LOCATION,
+            {CONF_LATITUDE: self.hass.config.latitude,
+             CONF_LONGITUDE: self.hass.config.longitude},
         )
 
         return vol.Schema(
             {
                 vol.Required(CONF_NAME, default=suggested_name): str,
                 vol.Required(
-                    CONF_LATITUDE, default=suggested_lat
-                ): vol.All(vol.Coerce(float), vol.Range(min=-90, max=90)),
-                vol.Required(
-                    CONF_LONGITUDE, default=suggested_lon
-                ): vol.All(vol.Coerce(float), vol.Range(min=-180, max=180)),
+                    CONF_LOCATION, default=suggested_location
+                ): LocationSelector(LocationSelectorConfig(radius=False, icon="mdi:surfing")),
             }
         )
 

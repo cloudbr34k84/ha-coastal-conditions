@@ -232,8 +232,9 @@ This integration is configured entirely through the UI — there is no YAML.
 
 1. Go to **Settings → Devices & Services → + Add Integration**.
 2. Search for **HA Coastal Conditions**.
-3. Enter a **Name**, **Latitude**, and **Longitude**. The latitude and
-   longitude default to your Home Assistant instance location.
+3. Enter a **Name** and choose the **Surf location** on the native map. Zoom
+   to the beach and click or tap a coastal/ocean point. You can also adjust the
+   coordinates shown by the picker. The map starts at your Home Assistant location.
 4. Submit. The integration validates that Open-Meteo has marine data for the
    coordinates.
 5. **Choose sensors** — a confirmation step lists all 23 possible sensors
@@ -246,6 +247,12 @@ This integration is configured entirely through the UI — there is no YAML.
 
 Add the integration again for each additional location. Each coordinate pair
 can only be added once.
+
+The name and map position are retained if the provider cannot be reached or
+the selected point has no marine data. Adjust the pin and retry. Existing
+locations and entity IDs are unchanged when upgrading to the map picker;
+coordinates are still stored in the same format, with no migration required.
+This picker is in the integration's setup dialog, not the main Map sidebar.
 
 **Changing the sensor selection later:** use **Settings → Devices & Services
 → HA Coastal Conditions → (location) → ⋮ → Reconfigure**. The same
@@ -285,11 +292,9 @@ recover when usable wind-wave readings return.
 **Diagnosing a specific location**
 Download diagnostics from the device page (**Settings → Devices & Services →
 HA Coastal Conditions → (location) → ⋮ → Download diagnostics**). The
-file includes the coordinator's last update status and the full last-fetched
-API payload — useful for confirming whether a persistent `unknown` sensor is
-a genuine data gap upstream or a local polling failure. The location's
-latitude, longitude, and unique ID (which is built from them) are redacted,
-so the file is safe to attach to a public issue.
+file includes update status, the exception class, normalised current readings
+and forecast row counts. Entry identity is redacted; raw provider metadata,
+forecast content and exception URLs are omitted. Review the file before sharing.
 
 ## Recovery
 

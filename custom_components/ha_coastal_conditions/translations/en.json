@@ -3,11 +3,13 @@
     "step": {
       "user": {
         "title": "HA Coastal Conditions",
-        "description": "Add a location to monitor marine conditions. Coordinates default to your Home Assistant location.",
+        "description": "Name your surf location and select its position on the map. The map starts at your Home Assistant location.",
         "data": {
           "name": "Name",
-          "latitude": "Latitude",
-          "longitude": "Longitude"
+          "location": "Surf location"
+        },
+        "data_description": {
+          "location": "Zoom to the beach and select a coastal or ocean point. You can also adjust the coordinates shown by the map picker. The next step checks marine coverage and lets you choose sensors."
         }
       },
       "confirm": {
@@ -19,6 +21,7 @@
       }
     },
     "error": {
+      "invalid_location": "Select a valid location: latitude must be between -90 and 90 and longitude between -180 and 180.",
       "cannot_connect": "Failed to connect to Open-Meteo. Check your internet connection and try again.",
       "no_marine_data": "Open-Meteo has no marine data for this location. Marine data is only available for coastal and ocean coordinates."
     },

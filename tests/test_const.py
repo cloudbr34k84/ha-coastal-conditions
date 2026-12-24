@@ -41,4 +41,5 @@ def test_manifest_and_translations():
     }
     assert set(strings["entity"]["binary_sensor"]) == {"good_surf"}
     assert set(strings["entity"]["number"]) == {d.translation_key for d in THRESHOLD_DESCRIPTIONS}
-    assert set(strings["config"]["error"]) == {"cannot_connect", "no_marine_data"}
+    assert set(strings["config"]["error"]) == {"cannot_connect", "no_marine_data", "invalid_location"}
+    assert set(strings["config"]["step"]["user"]["data"]) == {"name", "location"}
