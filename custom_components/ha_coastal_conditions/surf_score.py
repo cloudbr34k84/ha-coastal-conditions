@@ -6,10 +6,11 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
-from math import isfinite
+from datetime import UTC, datetime
 from typing import TypedDict
 
 from .api_validation import normalise_reading
+from .forecast import ordered_forecast
 
 
 class SurfOptions(TypedDict):
@@ -43,8 +44,7 @@ def invalid_surf_thresholds(options: SurfOptions) -> set[str]:
     """
     invalid: set[str] = set()
     for key in DEFAULT_SURF_OPTIONS:
-        value = options[key]
-        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+        if normalise_reading(key, options.get(key)) is None:
             invalid.add(key)
 
     for key in ("max_wave_height", "min_period"):
@@ -69,16 +69,18 @@ def score_conditions(
 
     Returns (rating, numeric_score 0-100, meets_thresholds).
     """
-    wave_height = data.get("wave_height")
-    period = data.get("swell_wave_period") or data.get("wave_period")
+    wave_height = normalise_reading("wave_height", data.get("wave_height"))
+    period = normalise_reading("swell_wave_period", data.get("swell_wave_period"))
+    if period is None:
+        period = normalise_reading("wave_period", data.get("wave_period"))
     wind_wave_height = normalise_reading("wind_wave_height", data.get("wind_wave_height"))
-    swell_wave_height = data.get("swell_wave_height")
+    swell_wave_height = normalise_reading("swell_wave_height", data.get("swell_wave_height"))
 
     # A legacy invalid configuration must not crash either derived entity or
     # emit a good-surf notification. Leave the options intact for correction.
     if invalid_surf_thresholds(options):
         return RATING_POOR, 0.0, False
-    if wave_height is None or period is None or wave_height < 0:
+    if wave_height is None or wave_height <= 0 or period is None or period <= 0:
         return RATING_POOR, 0.0, False
     # Unknown chop is not measured calm water. Keep real zero valid, but
     # do not award a good-surf result or forecast window without this input.
@@ -87,7 +89,7 @@ def score_conditions(
 
     lo = options["min_wave_height"]
     hi = options["max_wave_height"]
-    mid = (lo + hi) / 2
+    mid = lo + (hi - lo) / 2
     half_range = max(hi - lo, 0.01) / 2
     if lo <= wave_height <= hi:
         height_score = 40 * (1 - abs(wave_height - mid) / half_range)
@@ -109,13 +111,14 @@ def score_conditions(
     # 2x the configured max_ratio, instead of cliffing to 0 exactly at
     # max_ratio (a spot just over the threshold isn't fully blown out).
     total_height = swell_wave_height if swell_wave_height else wave_height
-    chop_ratio = wind_wave_height / total_height if total_height else 1.0
+    # The positive wave-height guard makes this fallback denominator positive.
+    chop_ratio = wind_wave_height / total_height
     max_ratio = options["max_chop_ratio"]
     chop_score = (
-        25 * max(0.0, 1 - chop_ratio / (2 * max_ratio)) if max_ratio > 0 else 0.0
+        25 * max(0.0, 1 - chop_ratio / max_ratio / 2) if max_ratio > 0 else 0.0
     )
 
-    score = height_score + period_score + chop_score
+    score = min(100.0, max(0.0, height_score + period_score + chop_score))
     meets_thresholds = (
         lo <= wave_height <= hi
         and period >= min_period
@@ -135,17 +138,22 @@ def score_conditions(
 
 
 def best_upcoming_window(
-    hourly_forecast: list[dict], options: SurfOptions, top_n: int = 3
+    hourly_forecast: list[dict], options: SurfOptions, top_n: int = 3,
+    *, utc_offset_seconds: int | None = 0,
 ) -> list[dict]:
     """Return the next top_n upcoming hours that meet the surf-quality thresholds.
 
-    hourly_forecast arrives forward-chronological, so taking the first
-    qualifying entries yields the soonest good hours rather than the
-    highest-scoring ones. Returns an empty list when nothing in the
-    forecast window qualifies, which is itself a useful signal.
+    Validate, deduplicate and sort by the actual UTC instant before selecting.
+    Only timestamps at or after now qualify; original provider strings remain
+    in the result. Missing naive-time offsets cannot produce recommendations.
     """
+    if type(top_n) is not int or top_n <= 0 or not isinstance(hourly_forecast, list):
+        return []
     good_hours = []
-    for hour in hourly_forecast:
+    now = datetime.now(UTC)
+    for stamp, hour in ordered_forecast(hourly_forecast, "datetime", utc_offset_seconds):
+        if stamp < now:
+            continue
         rating, score, meets = score_conditions(hour, options)
         if not meets:
             continue

@@ -37,6 +37,7 @@ from .const import (
     FORECAST_HOURS,
     HOURLY_VARIABLES,
 )
+from .forecast import ordered_forecast
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,17 +103,19 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
         # Surface the resolved timezone alongside the readings so entities can
         # expose it without a second lookup.
         current["timezone"] = data.get("timezone")
+        current["utc_offset_seconds"] = data.get("utc_offset_seconds")
         current["daily_forecast"] = self._parse_series(
-            data.get("daily"), DAILY_VARIABLES, "date"
+            data.get("daily"), DAILY_VARIABLES, "date", current["utc_offset_seconds"]
         )
         current["hourly_forecast"] = self._parse_series(
-            data.get("hourly"), HOURLY_VARIABLES, "datetime"
+            data.get("hourly"), HOURLY_VARIABLES, "datetime", current["utc_offset_seconds"]
         )
         return current
 
     @staticmethod
     def _parse_series(
-        block: dict | None, variables: list[str], time_key: str
+        block: dict | None, variables: list[str], time_key: str,
+        utc_offset_seconds: int | None = 0,
     ) -> list[dict]:
         """Reshape Open-Meteo's parallel arrays into one dict per timestep.
 
@@ -126,7 +129,7 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
         if not isinstance(times, list):
             return []
 
-        return [
+        rows = [
             {
                 time_key: timestamp,
                 **{
@@ -138,3 +141,5 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
             }
             for index, timestamp in enumerate(times)
         ]
+        # Build aligned rows first: invalid times must not shift parallel arrays.
+        return [row for _stamp, row in ordered_forecast(rows, time_key, utc_offset_seconds)]

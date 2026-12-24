@@ -50,7 +50,28 @@ measurements and independent current/forecast readings remain available, and
 the derived values recover on the next usable response. Tests cover invalid
 types, missing/null wind, non-finite/overflowing values, negative magnitudes,
 real integer/float zero, partial data, and current/forecast entity recovery.
-Forecast timestamp validation and broader scoring policy remain Phase 2C.
+
+Phase 2C validates canonical calendar dates and hourly ISO timestamps, rejects
+invalid clock/offset components, and preserves timestamp/measurement alignment
+before sorting and deduplicating by UTC instant (first duplicate wins). Naive
+hours require the provider's fixed `utc_offset_seconds`; aware timestamps carry
+their own offset. Missing/invalid forecast metadata cannot discard valid current
+readings. Recommendation windows omit malformed and past instants, retain original
+timestamp strings, and recover when forecasts become usable. Tests cover UTC day
+rollover, explicit offsets, request-wide offsets across DST, missing offset metadata,
+ragged arrays, invalid times, duplicates, sorting, expiry and real entity recovery.
+
+Scoring validates all consumed numeric inputs, preserves the distinction between
+measured zero and missing data, and rejects flat waves or zero periods for derived
+good-surf results. Invalid swell measurements may fall back to valid combined-wave
+measurements, but a measured zero swell period does not. Missing/overflowing
+thresholds fail without mutation, and stable arithmetic keeps finite scores in
+0–100 even for extreme valid numbers. Legacy zero chop tolerance, equal height
+bounds, zero minimum height and measured zero wind remain supported.
+
+The synthetic forecast suite uses a fixed UTC clock so future/past tests remain
+deterministic. Timestamp-specific tests move that clock explicitly. Current-data
+freshness and diagnostics privacy are not asserted as solved by this change.
 
 The suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.
