@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import CoastalConditionsConfigEntry
-from .const import CONF_LATITUDE, CONF_LONGITUDE
+from .api_validation import normalise_reading
+from .const import CONF_LATITUDE, CONF_LONGITUDE, CURRENT_VARIABLES
 
 # The coordinates default to the Home Assistant location, so they are usually
 # the user's home, and the unique ID is built from them. Diagnostics files get
 # pasted into public issues, so none of the three may appear in one.
-TO_REDACT = {CONF_LATITUDE, CONF_LONGITUDE, "unique_id"}
+REDACTED = "**REDACTED**"
 
 
 async def async_get_config_entry_diagnostics(
@@ -27,17 +27,18 @@ async def async_get_config_entry_diagnostics(
     coordinator = entry.runtime_data
 
     return {
-        "entry": async_redact_data(
-            {
-                "title": entry.title,
-                "unique_id": entry.unique_id,
-                "data": dict(entry.data),
-            },
-            TO_REDACT,
-        ),
+        # Allow-list fields instead of copying arbitrary configuration or
+        # provider metadata. Names can contain an address just like coordinates.
+        "entry": {
+            "title": REDACTED,
+            "unique_id": REDACTED,
+            "data": {CONF_LATITUDE: REDACTED, CONF_LONGITUDE: REDACTED},
+        },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
-            "last_exception": repr(coordinator.last_exception)
+            # aiohttp exception text can embed the full request URL, including
+            # coordinates. Keep the error class, never its message or repr.
+            "last_exception": type(coordinator.last_exception).__name__
             if coordinator.last_exception
             else None,
             "update_interval_seconds": (
@@ -46,5 +47,10 @@ async def async_get_config_entry_diagnostics(
                 else None
             ),
         },
-        "current_data": coordinator.data,
+        "current_data": {
+            **{key: normalise_reading(key, coordinator.data.get(key))
+               for key in CURRENT_VARIABLES},
+            "daily_forecast_rows": len(coordinator.data.get("daily_forecast", [])),
+            "hourly_forecast_rows": len(coordinator.data.get("hourly_forecast", [])),
+        } if coordinator.data is not None else None,
     }

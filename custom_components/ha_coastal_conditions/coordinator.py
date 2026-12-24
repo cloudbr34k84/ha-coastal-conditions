@@ -7,6 +7,7 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from json import JSONDecodeError
 
 import aiohttp
@@ -37,7 +38,7 @@ from .const import (
     FORECAST_HOURS,
     HOURLY_VARIABLES,
 )
-from .forecast import ordered_forecast
+from .forecast import ordered_forecast, parse_forecast_timestamp
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +100,19 @@ class CoastalConditionsCoordinator(DataUpdateCoordinator[dict]):
             current = validate_current_response(data)
         except MarineResponseError as err:
             raise UpdateFailed(str(err)) from err
+
+        # A successful HTTP request is not evidence that the measurements are
+        # current. Allow two hours for the hourly model and 15 minutes of clock
+        # skew; fail the shared coordinator so stale readings cannot drive surf
+        # recommendations. The next valid poll recovers without changing config.
+        stamp = parse_forecast_timestamp(
+            current.get("time"), "datetime", data.get("utc_offset_seconds")
+        )
+        if stamp is None:
+            raise UpdateFailed("Open-Meteo current timestamp is missing or invalid")
+        age = datetime.now(UTC) - stamp
+        if age > timedelta(hours=2) or age < -timedelta(minutes=15):
+            raise UpdateFailed("Open-Meteo current timestamp is stale or in the future")
 
         # Surface the resolved timezone alongside the readings so entities can
         # expose it without a second lookup.

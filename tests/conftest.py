@@ -1,6 +1,7 @@
 """Shared fixtures: real HA core, synthetic marine data and offline HTTP."""
 
 from copy import deepcopy
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -72,7 +73,7 @@ def marine_payload():
         "longitude": LON,
         "timezone": "Australia/Brisbane",
         "utc_offset_seconds": 36000,
-        "current": deepcopy(READINGS),
+        "current": {"time": datetime.now(UTC).isoformat(timespec="minutes"), **deepcopy(READINGS)},
         "daily": daily,
         "hourly": hourly,
     }

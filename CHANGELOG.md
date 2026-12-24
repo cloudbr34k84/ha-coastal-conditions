@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0.2 - 2026-12-24
+
+### Fixed
+
+- Validate surf thresholds without altering existing valid settings; prevent division by zero and non-finite scores.
+- Validate API response structure and measurements; recover from malformed, missing or invalid data without manufacturing calm-water readings.
+- Validate, align, sort and deduplicate forecast timestamps; omit past surf recommendation slots while keeping usable current readings.
+- Reject missing or invalid current timestamps, readings older than two hours, and timestamps more than 15 minutes ahead; recover on the next valid poll.
+- Restrict diagnostics to redacted entry identity, exception class, numeric measurements and forecast row counts. Omit names, addresses, coordinates, request URLs and arbitrary provider metadata.
+- Correct the README: direct Queensland wave buoy observations are not implemented.
+
+### Validation and installation
+
+- Full offline regression suite and exact 100% line and branch coverage on Home Assistant 2026.10.0 and 2026.12.3, plus HACS and Hassfest validation, gate publication of the exact tested commit.
+- Existing configurations, entity IDs, sensor selections and valid thresholds are preserved. Update through HACS / Marketplace and restart Home Assistant to load the new Python modules.
+- Requires Home Assistant 2026.10.0 or newer. Roll back by downloading v3.0.1 through HACS / Marketplace and restarting; no configuration schema change is introduced.
+
 ## 3.0.1 - 2026-11-10
 
 ### Fixed

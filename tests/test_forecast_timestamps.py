@@ -139,6 +139,7 @@ async def test_real_forecasts_filter_bad_times_recover_and_expire(hass, loaded_e
     height_id = entity_id(hass, "sensor", "wave_height")
     good_id = entity_id(hass, "binary_sensor", "good_surf")
     payload = deepcopy(marine_payload)
+    payload["current"]["time"] = datetime.now(UTC).isoformat(timespec="minutes")
     payload["hourly"] = {"time": [None, {}, "bad"], "wave_height": [1, 2, 3]}
     http[1].json.side_effect = None
     http[1].json.return_value = payload
@@ -167,7 +168,7 @@ async def test_real_forecasts_filter_bad_times_recover_and_expire(hass, loaded_e
 @pytest.mark.parametrize("offset", [None, True, "36000", 86400])
 async def test_missing_or_invalid_response_offset_preserves_current(hass, entry, http, offset):
     payload = {
-        "current": GOOD, "utc_offset_seconds": offset,
+        "current": {"time": "2026-12-20T14:00Z", **GOOD}, "utc_offset_seconds": offset,
         "hourly": {"time": ["2026-12-24T12:00", "2026-12-24T13:00Z"],
                    "wave_height": [1.4, 1.5]},
     }
@@ -181,6 +182,7 @@ async def test_missing_or_invalid_response_offset_preserves_current(hass, entry,
 async def test_provider_fixed_offset_is_used_across_dst(hass, loaded_entry, http, marine_payload, freezer):
     freezer.move_to("2027-03-28T01:30:00+00:00")
     payload = deepcopy(marine_payload)
+    payload["current"]["time"] = datetime.now(UTC).isoformat(timespec="minutes")
     payload.update(timezone="Europe/Rome", utc_offset_seconds=3600)
     payload["hourly"] = {"time": ["2027-03-28T03:00"], **{key: [value] for key, value in GOOD.items()}}
     http[1].json.side_effect = None
