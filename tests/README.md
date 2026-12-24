@@ -71,7 +71,11 @@ bounds, zero minimum height and measured zero wind remain supported.
 
 The synthetic forecast suite uses a fixed UTC clock so future/past tests remain
 deterministic. Timestamp-specific tests move that clock explicitly. Current-data
-freshness and diagnostics privacy are not asserted as solved by this change.
+freshness tests separately enforce the two-hour age and 15-minute future limits,
+invalid/missing timestamps, explicit and provider offsets, setup retries, real
+entity unavailability and recovery. Privacy tests inject nested sentinel secrets
+into configuration, names, provider metadata, forecasts, measurements and exception
+URLs; diagnostics must omit them without mutating runtime data.
 
 The suite does not claim that 100% measured branch coverage proves all possible
 inputs or defect-free production behaviour.

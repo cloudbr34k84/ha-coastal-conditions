@@ -128,10 +128,10 @@ def test_ragged_series(time_key):
 async def test_partial_payload(hass, entry, http):
     response = http[1]
     response.json.side_effect = None
-    response.json.return_value = {"current": {"wave_height": None, "wave_period": 0}}
+    response.json.return_value = {"current": {"time": "2026-12-20T14:00Z", "wave_height": None, "wave_period": 0}}
     coordinator = CoastalConditionsCoordinator(hass, entry)
     assert await coordinator._async_update_data() == {
-        "wave_height": None, "wave_period": 0, "timezone": None, "utc_offset_seconds": None,
+        "time": "2026-12-20T14:00Z", "wave_height": None, "wave_period": 0, "timezone": None, "utc_offset_seconds": None,
         "daily_forecast": [], "hourly_forecast": [],
     }
 
@@ -164,7 +164,8 @@ async def test_scheduled_refresh(hass, loaded_entry, http):
     await hass.async_block_till_done()
     assert http[0].get.call_count == 2
 
-async def test_clean_partial_current_and_forecast(hass, entry, http):
+async def test_clean_partial_current_and_forecast(hass, entry, http, freezer):
+    freezer.move_to("2026-12-21T00:00Z")
     payload = {
         "utc_offset_seconds": 0,
         "current": {
@@ -238,7 +239,7 @@ async def test_invalid_refresh_and_partial_then_full_recovery(hass, loaded_entry
     assert hass.states.get(direction).state == STATE_UNAVAILABLE
 
     response.json.return_value = {
-        "current": {"wave_height": 0.0, "wave_direction": "bad", "sea_level_height_msl": -0.2},
+        "current": {"time": "2026-12-20T14:00Z", "wave_height": 0.0, "wave_direction": "bad", "sea_level_height_msl": -0.2},
     }
     await coordinator.async_refresh()
     await hass.async_block_till_done()

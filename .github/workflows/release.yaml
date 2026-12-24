@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/ha_coastal_conditions/manifest.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coastal-release
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yaml
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: HACS Validation
+        uses: hacs/action@main
+        with:
+          category: integration
+      - name: Hassfest Validation
+        uses: home-assistant/actions/hassfest@master
+
+  publish:
+    needs: [tests, validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read and validate release metadata
+        id: metadata
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          version = json.loads(Path('custom_components/ha_coastal_conditions/manifest.json').read_text())['version']
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), version
+          changelog = Path('CHANGELOG.md').read_text()
+          section = changelog.split(f'## {version} - ', 1)[1]
+          notes = section.split('\n', 1)[1].split('\n## ', 1)[0].strip()
+          assert notes
+          Path('release-notes.md').write_text(notes + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'tag=v{version}\n')
+          PY
+      - name: Publish the exact validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: >-
+          gh release create "$RELEASE_TAG"
+          --repo "$GITHUB_REPOSITORY"
+          --target "$GITHUB_SHA"
+          --title "HA Coastal Conditions $RELEASE_TAG"
+          --notes-file release-notes.md
+          --fail-on-no-commits

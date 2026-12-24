@@ -129,32 +129,24 @@ changes — no reload, and no entities briefly going unavailable.
 
 ### Observed wave buoy readings
 
-If a Queensland Government wave buoy is within 60 km of a location, the entry
-also gets seven **measured** sensors alongside the modelled forecast, so you
-can see how the model compares with what the buoy actually recorded:
+This release provides Open-Meteo model data. Direct Queensland wave buoy
+observations are not implemented; no buoy sensors or buoy freshness guarantees
+are provided.
 
-| Sensor | Unit |
-|---|---|
-| Buoy wave height (Hs) | m |
-| Buoy maximum wave height (Hmax) | m |
-| Buoy wave period (Tp, peak) | s |
-| Buoy zero-crossing wave period (Tz) | s |
-| Buoy wave direction (plus a compass-name sensor) | ° |
-| Buoy sea surface temperature | °C |
+### Current data freshness and diagnostic privacy
 
-Data comes from the [Coastal Data System near-real-time wave
-feed](https://www.data.qld.gov.au/dataset/coastal-data-system-near-real-time-wave-data)
-(27 Queensland sites, e.g. Caloundra and Mooloolaba), polled every 30 minutes.
-Each sensor carries `station`, `distance_km` and `observed_at` attributes, and
-goes `unavailable` if the buoy's latest reading is more than 6 hours old. A
-missing reading (the feed's `-99.9`) shows as `unknown`. These sensors are
-added automatically and are not part of the sensor-picker checkbox.
+The provider's current timestamp must be valid and between two hours ago and
+15 minutes ahead of UTC now. A missing, invalid, stale or implausibly future
+timestamp fails the shared update: measurement and surf-quality entities become
+unavailable, and recover on the next valid poll. Naive times require the
+response-wide UTC offset; explicit offsets are accepted. This guards model
+timestamps, not independently observed sea conditions.
 
-To track a specific buoy, add a location at that buoy's coordinates
-(Caloundra -26.8475, 153.1544; Mooloolaba -26.5673, 153.1810). A location
-between two buoys uses the closer one. Data © State of Queensland, CC BY 4.0.
+Diagnostics use an allow-list: redacted entry identity, the exception class,
+normalised numeric measurements and forecast row counts. They omit user names,
+coordinates, raw exception messages, request URLs and arbitrary provider metadata.
 
-### Forecast attributes
+## Forecast attributes
 
 Every sensor with a daily equivalent exposes a `forecast` attribute:
 
